@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>安全过滤看板 - 技术通报编辑台</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; color: #1a1a2e; }
+    nav { background: #1a1a2e; padding: 12px 24px; }
+    nav a { color: #fff; text-decoration: none; font-size: 14px; }
+    main { max-width: 1200px; margin: 24px auto; padding: 0 16px; }
+    h1 { font-size: 24px; margin-bottom: 20px; color: #1a1a2e; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    .card h3 { font-size: 13px; color: #666; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .5px; }
+    .card .value { font-size: 32px; font-weight: 700; }
+    .card .value.critical { color: #e74c3c; }
+    .card .value.high { color: #e67e22; }
+    .card .value.medium { color: #f1c40f; }
+    .card .value.low { color: #3498db; }
+    .card .value.ok { color: #27ae60; }
+    .panel { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    .panel h2 { font-size: 18px; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 2px solid #1a1a2e; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #e8e8e8; }
+    th { background: #f8f9fa; font-weight: 600; }
+    .severity-critical { color: #e74c3c; font-weight: 700; }
+    .severity-high { color: #e67e22; font-weight: 700; }
+    .severity-medium { color: #f1c40f; }
+    .severity-low { color: #3498db; }
+    .filter-bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .filter-bar button { padding: 4px 12px; border: 1px solid #ddd; border-radius: 4px; background: #fff; cursor: pointer; font-size: 12px; }
+    .filter-bar button.active { background: #1a1a2e; color: #fff; border-color: #1a1a2e; }
+    .filter-bar input { padding: 4px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 12px; margin-left: auto; }
+    .export-btn { padding: 6px 16px; background: #27ae60; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; margin-top: 12px; }
+    .export-btn:hover { background: #219a52; }
+    .scan-btn { padding: 6px 16px; background: #3498db; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; margin-right: 8px; }
+    .scan-btn:hover { background: #2980b9; }
+    .history-item { padding: 8px 12px; border-bottom: 1px solid #eee; font-size: 13px; }
+    .history-item .time { color: #888; }
+    .issue-row { cursor: pointer; }
+    .issue-row:hover { background: #f0f4ff; }
+    .detail-row { background: #f8f9fa; font-size: 12px; }
+    .detail-row td { padding: 4px 12px; }
+    .toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .module-chart { display: flex; gap: 4px; align-items: flex-end; height: 120px; margin-top: 12px; }
+    .module-bar { flex: 1; text-align: center; font-size: 10px; }
+    .module-bar .bar { background: #3498db; border-radius: 4px 4px 0 0; min-height: 4px; }
+    .module-bar .bar.risky { background: #e74c3c; }
+    .module-bar .label { margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .large-key-warn { background: #fff3cd; border: 1px solid #ffc107; border-radius: 4px; padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <nav><a href="/">返回工作台</a> <span style="color:#888;font-size:12px;margin-left:16px">| 安全过滤看板</span></nav>
+  <main>
+    <h1>安全过滤看板 - 技术通报编辑台</h1>
+
+    <div class="cards" id="summaryCards"></div>
+
+    <div class="panel" id="jsonPanel">
+      <h2>JSON 合法性检查</h2>
+      <div id="jsonResults"></div>
+    </div>
+
+    <div class="panel" id="xssPanel">
+      <h2>XSS 注入检测</h2>
+      <div class="filter-bar">
+        <button class="active" data-severity="all">全部</button>
+        <button data-severity="critical">严重</button>
+        <button data-severity="high">高</button>
+        <button data-severity="medium">中</button>
+        <button data-severity="low">低</button>
+        <input type="text" id="xssSearch" placeholder="搜索键名或注入类型...">
+      </div>
+      <table id="xssTable"><thead><tr><th>键名</th><th>注入类型</th><th>严重度</th><th>详情</th></tr></thead><tbody></tbody></table>
+    </div>
+
+    <div class="panel" id="auditPanel">
+      <h2>LocalStorage 访问映射审计</h2>
+      <div id="auditResults"></div>
+    </div>
+
+    <div class="panel" id="compliancePanel">
+      <h2>格式合规率</h2>
+      <div id="complianceResults"></div>
+    </div>
+
+    <div class="panel" id="historyPanel">
+      <h2>扫描历史</h2>
+      <div id="historyResults"></div>
+    </div>
+
+    <div class="panel" id="riskPanel">
+      <h2>风险分级总览</h2>
+      <div id="riskResults"></div>
+    </div>
+
+    <div class="toolbar">
+      <button class="scan-btn" id="runScan">执行全量扫描</button>
+      <button class="export-btn" id="exportReport">导出安全报告 (JSON)</button>
+      <button class="export-btn" id="exportAudit">导出审计 (CSV)</button>
+    </div>
+  <section class="panel" aria-labelledby="editor-heading">
+  <h2 id="editor-heading">现场简报</h2>
+  <label for="draft">简报稿件（支持段落、强调及换行）</label>
+  <textarea id="draft" rows="4" style="width:100%"></textarea>
+  <button id="save" type="button">保存</button>
+  <article id="published" aria-label="已保存简报"></article>
+</section>
+  </main>
+  <script type="module" src="./desk.js"></script>
+</body>
+</html>
